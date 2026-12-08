@@ -38,6 +38,13 @@
             android:layout_marginTop="8dp"
             android:text="Dar permissão do microfone" />
 
+        <Button
+            android:id="@+id/btnKeyboard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Ativar Voz Teclado (plano C)" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
