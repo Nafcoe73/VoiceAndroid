@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Voz Automação</string>
+    <string name="acc_desc">Permite à Voz Automação abrir aplicações e tocar em botões por ti quando dás um comando de voz. Toca no botão de acessibilidade para falar.</string>
+</resources>

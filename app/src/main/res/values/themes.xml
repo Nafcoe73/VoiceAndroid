@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.Light.DarkActionBar">
+        <item name="android:colorPrimary">#2E7D6B</item>
+        <item name="android:colorPrimaryDark">#1F5A4D</item>
+        <item name="android:colorAccent">#2E7D6B</item>
+    </style>
+
+    <style name="VoiceTheme" parent="android:Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:colorAccent">#2E7D6B</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+    </style>
+</resources>
