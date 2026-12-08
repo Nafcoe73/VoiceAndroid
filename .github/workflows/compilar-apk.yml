@@ -1,0 +1,66 @@
+# Compila o APK da Voz Automação no GitHub Actions.
+# - Cada push/PR para main  -> APK de debug disponível em "Artifacts" na página da execução
+# - Tag "v*" (ex.: v1.0)    -> cria também uma Release com o APK anexado
+# - Botão "Run workflow"    -> compila manualmente
+
+name: Compilar APK
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # necessário só para criar a Release nas tags
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Obter código
+        uses: actions/checkout@v6
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # O Android SDK já vem instalado no ubuntu-latest (ANDROID_HOME);
+      # o Gradle descarrega sozinho a plataforma/build-tools que faltarem.
+      - name: Verificar Android SDK
+        run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME"
+
+      - name: Preparar Gradle (com cache)
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Dar permissão ao gradlew
+        run: chmod +x gradlew
+
+      - name: Compilar APK (debug)
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Renomear APK
+        run: |
+          mkdir -p saida
+          cp app/build/outputs/apk/debug/app-debug.apk "saida/VozAutomacao-${GITHUB_REF_NAME//\//-}-debug.apk"
+          ls -lh saida
+
+      - name: Guardar APK como artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: VozAutomacao-apk
+          path: saida/*.apk
+          retention-days: 30
+
+      - name: Criar Release (só em tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: saida/*.apk
+          generate_release_notes: true
