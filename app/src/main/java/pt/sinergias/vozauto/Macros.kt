@@ -90,5 +90,6 @@ object Macros {
             "• «desce» · «sobe»\n" +
             "• «tira uma foto»\n" +
             "• «mostra o ecrã» (guarda os nomes dos botões, para criares macros)\n" +
+            "• «esquece os campos» (apaga o que a app aprendeu sobre caixas de texto)\n" +
             "• Encadear: «abre o WhatsApp e depois toca em Conversas»"
 }

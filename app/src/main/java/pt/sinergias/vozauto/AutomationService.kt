@@ -4,8 +4,6 @@ import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Path
 import android.graphics.Rect
@@ -72,7 +70,17 @@ class AutomationService : AccessibilityService() {
         Log.i(TAG, "Serviço ligado")
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) { /* não precisamos de eventos */ }
+    /** Campos de texto: encontrar, abrir, escrever e aprender (ver TextFields.kt). */
+    val fields by lazy { TextFields(this) }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        try {
+            fields.onEvent(event)
+        } catch (e: Exception) {
+            Log.w(TAG, "Evento ignorado", e)
+        }
+    }
 
     override fun onInterrupt() {
         job?.cancel()
@@ -136,6 +144,7 @@ class AutomationService : AccessibilityService() {
         is Step.StartIntent -> startIntent(step.intent) || (step.fallback?.let { startIntent(it) } ?: false)
         is Step.SearchInApp -> searchInApp(step.query)
         Step.DumpScreen -> { dumpScreen(); true }
+        Step.ForgetFields -> { fields.forgetAll(); say("Esqueci os campos aprendidos."); true }
     }
 
     private fun startIntent(i: Intent): Boolean = try {
@@ -146,27 +155,18 @@ class AutomationService : AccessibilityService() {
 
     // ------------------------------------------------------------------ pesquisar dentro de uma app
 
-    private val SEARCH_LABELS = listOf("Pesquisar", "Procurar", "Pesquisa", "Search", "search")
-
     private suspend fun searchInApp(query: String): Boolean {
-        // 1. abrir a caixa de pesquisa (se ainda não houver um campo de texto com foco)
-        if (findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.isEditable != true) {
-            if (!clickLabels(Step.Click(SEARCH_LABELS, timeoutMs = 5000))) return false
-            delay(500)
-        }
-        // 2. escrever
-        if (!typeText(query)) return false
+        val field = fields.findOrOpen(FieldPurpose.SEARCH) ?: return false
+        if (!fields.type(field, query)) return false
         delay(400)
-        // 3. carregar em Enter/Pesquisar do teclado (Android 11+)
-        val field = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
-            ?: firstMatching { it.isEditable } ?: return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+        // Enter/Pesquisar do teclado (Android 11+). Se a app não o aceitar, muitas pesquisam
+        // enquanto escreves, por isso não damos erro.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            field.refresh()
             field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-        ) {
-            delay(700)
-            return true
         }
-        return false
+        delay(700)
+        return true
     }
 
     private fun describe(step: Step): String = when (step) {
@@ -259,7 +259,7 @@ class AutomationService : AccessibilityService() {
     // ------------------------------------------------------------------ encontrar e tocar
 
     /** Raízes de todas as janelas visíveis (inclui menus e popups), exceto as nossas. */
-    private fun roots(): List<AccessibilityNodeInfo> {
+    internal fun roots(): List<AccessibilityNodeInfo> {
         val list = mutableListOf<AccessibilityNodeInfo>()
         try {
             windows.sortedByDescending { it.layer }.forEach { w -> w.root?.let { list.add(it) } }
@@ -328,7 +328,7 @@ class AutomationService : AccessibilityService() {
         return false
     }
 
-    private suspend fun clickNode(node: AccessibilityNodeInfo): Boolean {
+    internal suspend fun clickNode(node: AccessibilityNodeInfo): Boolean {
         var n: AccessibilityNodeInfo? = node
         while (n != null && !n.isClickable) n = n.parent
         if (n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
@@ -374,29 +374,8 @@ class AutomationService : AccessibilityService() {
     }
 
     private suspend fun typeText(text: String): Boolean {
-        // Espera até 4 s pelo campo (o ecrã pode ainda estar a abrir, ex.: conversa do WhatsApp)
-        val end = System.currentTimeMillis() + 4000
-        var field: AccessibilityNodeInfo? = null
-        while (field == null && System.currentTimeMillis() < end) {
-            field = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
-                ?: firstMatching { it.isEditable }
-            if (field == null) delay(250)
-        }
-        val f = field ?: return false
-        if (!f.isFocused) {
-            f.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-            f.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            delay(300)
-        }
-        val args = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-        }
-        if (f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return true
-        // Plano B: colar a partir da área de transferência
-        val cm = getSystemService(ClipboardManager::class.java) ?: return false
-        cm.setPrimaryClip(ClipData.newPlainText("voz", text))
-        delay(150)
-        return f.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        val field = fields.findOrOpen(FieldPurpose.ANY) ?: return false
+        return fields.type(field, text)
     }
 
     private suspend fun scroll(forward: Boolean): Boolean {

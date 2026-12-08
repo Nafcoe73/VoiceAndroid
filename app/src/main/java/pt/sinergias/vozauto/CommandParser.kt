@@ -110,6 +110,9 @@ object CommandParser {
         if (t.hasAny("ecra", "ecran", "tela") && t.hasAny("mostra", "analisa", "le ", "guarda", "depura", "descreve"))
             return Command("Guardar estrutura do ecrã", listOf(DumpScreen))
 
+        if (t.contains("esquece") && t.hasAny("campo", "aprendeste", "aprendido"))
+            return Command("Esquecer campos aprendidos", listOf(ForgetFields))
+
         if (R_BACK.matches(t)) return global("Voltar", AccessibilityService.GLOBAL_ACTION_BACK)
         if (R_HOME.matches(t)) return global("Ecrã inicial", AccessibilityService.GLOBAL_ACTION_HOME)
         if (t.contains("notificac")) return global("Notificações", AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)

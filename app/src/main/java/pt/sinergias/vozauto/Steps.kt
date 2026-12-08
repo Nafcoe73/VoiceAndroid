@@ -53,6 +53,9 @@ sealed class Step {
 
     /** Guarda a árvore do ecrã atual num ficheiro e no logcat — serve para descobrir os nomes dos botões. */
     object DumpScreen : Step()
+
+    /** Apaga o que a app aprendeu sobre campos de texto (TextFields). */
+    object ForgetFields : Step()
 }
 
 private val MARKS = Regex("\\p{Mn}+")
