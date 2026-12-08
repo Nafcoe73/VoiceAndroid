@@ -156,15 +156,23 @@ class AutomationService : AccessibilityService() {
     // ------------------------------------------------------------------ pesquisar dentro de uma app
 
     private suspend fun searchInApp(query: String): Boolean {
-        val field = fields.findOrOpen(FieldPurpose.SEARCH) ?: return false
-        if (!fields.type(field, query)) return false
-        delay(400)
-        // Enter/Pesquisar do teclado (Android 11+). Se a app não o aceitar, muitas pesquisam
-        // enquanto escreves, por isso não damos erro.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            field.refresh()
-            field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        val field = fields.findOrOpen(FieldPurpose.SEARCH)
+        if (field == null) {
+            // Campo invisível para a Acessibilidade, mas o Voz Teclado pode escrever nele
+            if (!VozKeyboardService.commitText(query)) return false
+            delay(300)
+            VozKeyboardService.pressEnter()
+            delay(700)
+            return true
         }
+        if (!fields.type(field, query, FieldPurpose.SEARCH)) return false
+        delay(400)
+        // Enter/Pesquisar do teclado. Se a app não o aceitar, muitas pesquisam enquanto
+        // escreves, por isso não damos erro.
+        val focused = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: field
+        val entered = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        if (!entered) VozKeyboardService.pressEnter()
         delay(700)
         return true
     }
@@ -374,8 +382,9 @@ class AutomationService : AccessibilityService() {
     }
 
     private suspend fun typeText(text: String): Boolean {
-        val field = fields.findOrOpen(FieldPurpose.ANY) ?: return false
-        return fields.type(field, text)
+        val field = fields.findOrOpen(FieldPurpose.ANY)
+            ?: return VozKeyboardService.commitText(text) // plano C: campo que a Acessibilidade não vê
+        return fields.type(field, text, FieldPurpose.ANY)
     }
 
     private suspend fun scroll(forward: Boolean): Boolean {

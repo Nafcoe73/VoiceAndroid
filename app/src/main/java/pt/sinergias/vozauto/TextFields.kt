@@ -191,34 +191,55 @@ class TextFields(private val svc: AutomationService) {
 
     // ------------------------------------------------------------------ camada 3: escrever
 
-    private fun textIsThere(field: AccessibilityNodeInfo, text: String): Boolean {
-        field.refresh()
-        if (field.isShowingHintText) return false
-        val now = field.text?.toString() ?: return true // a app esconde o texto: assumimos que correu bem
+    /** Volta a procurar o campo: muitas apps trocam a caixa por outra quando lhe tocamos (ex.: Instagram). */
+    private fun refind(purpose: FieldPurpose): AccessibilityNodeInfo? =
+        svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { isTextField(it) }
+            ?: bestField(currentPackage(), purpose)
+
+    private fun textIsThere(field: AccessibilityNodeInfo, text: String, purpose: FieldPurpose): Boolean {
+        val node = if (field.refresh()) field else (refind(purpose) ?: return true)
+        if (node.isShowingHintText) return false
+        val now = node.text?.toString() ?: return true // a app esconde o texto: assumimos que correu bem
         return now.norm().contains(text.norm())
     }
 
-    suspend fun type(field: AccessibilityNodeInfo, text: String): Boolean {
-        if (!field.isFocused) {
-            field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-            field.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            delay(300)
-        }
+    private fun setText(node: AccessibilityNodeInfo, text: String): Boolean {
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        if (field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-            delay(200)
-            if (textIsThere(field, text)) return true
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    suspend fun type(start: AccessibilityNodeInfo, text: String, purpose: FieldPurpose = FieldPurpose.ANY): Boolean {
+        var field = start
+        // 1. Dar foco. Se a app trocar a caixa por outra, apanha a nova.
+        if (!field.isFocused) {
+            field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            field.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            delay(700)
+            field = waitFor(2000) { refind(purpose) } ?: field
         }
-        // Plano B: colar
+        // 2. Plano C primeiro, se o Voz Teclado estiver ativo: escreve em qualquer campo.
+        if (VozKeyboardService.commitText(text)) {
+            Log.d(TAG, "Escrito pelo Voz Teclado")
+            return true
+        }
+        // 3. Escrever pela Acessibilidade.
+        if (setText(field, text)) {
+            delay(300)
+            if (textIsThere(field, text, purpose)) return true
+            field = refind(purpose) ?: field
+        }
+        // 4. Plano B: colar (limpa antes para não duplicar).
+        setText(field, "")
         val cm = svc.getSystemService(ClipboardManager::class.java) ?: return false
         cm.setPrimaryClip(ClipData.newPlainText("voz", text))
         delay(150)
         if (field.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
-            delay(250)
-            return textIsThere(field, text)
+            delay(300)
+            return textIsThere(field, text, purpose)
         }
+        Log.d(TAG, "Falhou escrever em ${descriptor(field)} (${field.className})")
         return false
     }
 

@@ -34,6 +34,9 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnMic).setOnClickListener {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
         }
+        findViewById<Button>(R.id.btnKeyboard).setOnClickListener {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
         findViewById<Button>(R.id.btnRun).setOnClickListener { runTyped() }
         input.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO) { runTyped(); true } else false
@@ -57,7 +60,8 @@ class MainActivity : Activity() {
         fun mark(ok: Boolean) = if (ok) "✅" else "❌"
         state.text = "${mark(mic)} Microfone\n" +
             "${mark(acc)} Serviço de acessibilidade\n" +
-            "${mark(rec)} Reconhecimento de voz" +
+            "${mark(rec)} Reconhecimento de voz\n" +
+            "${mark(VozKeyboardService.isEnabled(this))} Voz Teclado (plano C, opcional)" +
             if (!acc) "\n\nAtiva «Voz Automação» em Acessibilidade. Depois podes falar pelo botão de acessibilidade, de qualquer app." else ""
     }
 
