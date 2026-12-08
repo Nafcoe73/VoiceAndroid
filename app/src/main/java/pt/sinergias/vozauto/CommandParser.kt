@@ -20,6 +20,15 @@ object CommandParser {
         "preciso de", "vai", "vais", "va", "vamos", "agora", "entao", "e",
     )
 
+    /**
+     * Onde acaba um nome dito depois de "procura por": numa vírgula, em "e depois"/"depois"/"a seguir",
+     * ou num "e" seguido de uma ação ("Ana e Rui" continua a ser um nome só).
+     */
+    private val R_NAME_END = Regex(
+        "(?i)\\s*,\\s*|\\s+(e depois|depois|a seguir)\\s+|\\s+e\\s+(?=(escrev|digit|toca|carrega|clica|volta|abre|liga|mostra))|" +
+            "\\s+(?=(escreve|escrever|escreva|digita|digitar|digite)\\b)"
+    )
+
     private val SEP = Regex("\\s+(?:e depois|depois|a seguir|e)\\s+")
 
     fun parse(raw: String): Command? {
@@ -58,11 +67,21 @@ object CommandParser {
         if (whats && t.hasAny("camara", "camera")) return Macros.whatsappCamera()
         // "abre o whatsapp e procura por José" / "procura José no WhatsApp" -> abre a conversa
         if (whats && Regex("\\b($SEARCH_WORDS)\\b").containsMatchIn(t)) {
-            val name = rawTail(raw, SEARCH_WORDS)
+            val tail = rawTail(raw, SEARCH_WORDS)
                 ?.replace(Regex("(?i)^(por|sobre|o|a)\\s+"), "")
-                ?.replace(Regex("(?i)\\s+(no|na|em|pelo)\\s+(o\\s+)?whats\\s?app\\s*[.!?]*$"), "")
-                ?.trim()
-            if (!name.isNullOrEmpty()) return Macros.whatsappOpenChat(name)
+                ?: return null
+            // "Ana Sofia e escreve olá" -> nome = "Ana Sofia", resto = "escreve olá"
+            val cut = R_NAME_END.find(tail)
+            val name = (if (cut != null) tail.substring(0, cut.range.first) else tail)
+                .replace(Regex("(?i)\\s+(no|na|em|pelo)\\s+(o\\s+)?whats\\s?app\\s*[.!?,]*$"), "")
+                .trim().trimEnd(',', '.')
+            val rest = if (cut != null) tail.substring(cut.range.last + 1).trim() else ""
+            if (name.isNotEmpty()) {
+                val open = Macros.whatsappOpenChat(name)
+                if (rest.isEmpty()) return open
+                val next = parse(rest) ?: return open
+                return open + next
+            }
         }
         return null
     }

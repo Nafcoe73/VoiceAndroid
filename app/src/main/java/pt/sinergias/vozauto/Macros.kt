@@ -60,6 +60,7 @@ object Macros {
             TypeText(name),
             Wait(1500),
             Click(listOf(name), timeoutMs = 5000, skipEditable = true),
+            Wait(1000), // dá tempo para a conversa abrir
         )
     )
 
@@ -84,6 +85,7 @@ object Macros {
             "• «abre o YouTube e procura Elton John» · «procura Elton John no YouTube»\n" +
             "• «abre o Spotify e procura Madredeus» · «procura farmácias no Maps»\n" +
             "• «abre o WhatsApp e procura por José» (abre a conversa) · «abre o insta e procura por Ana»\n" +
+            "• «abre o WhatsApp, procura por Ana Sofia e escreve olá» (escreve, não envia)\n" +
             "• «volta» · «ecrã inicial» · «notificações» · «recentes»\n" +
             "• «desce» · «sobe»\n" +
             "• «tira uma foto»\n" +

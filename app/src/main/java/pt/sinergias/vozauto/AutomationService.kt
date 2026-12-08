@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Path
 import android.graphics.Rect
@@ -372,16 +374,29 @@ class AutomationService : AccessibilityService() {
     }
 
     private suspend fun typeText(text: String): Boolean {
-        val field = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
-            ?: firstMatching { it.isEditable }?.also {
-                it.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                delay(300)
-            }
-            ?: return false
+        // Espera até 4 s pelo campo (o ecrã pode ainda estar a abrir, ex.: conversa do WhatsApp)
+        val end = System.currentTimeMillis() + 4000
+        var field: AccessibilityNodeInfo? = null
+        while (field == null && System.currentTimeMillis() < end) {
+            field = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+                ?: firstMatching { it.isEditable }
+            if (field == null) delay(250)
+        }
+        val f = field ?: return false
+        if (!f.isFocused) {
+            f.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            f.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            delay(300)
+        }
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        if (f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return true
+        // Plano B: colar a partir da área de transferência
+        val cm = getSystemService(ClipboardManager::class.java) ?: return false
+        cm.setPrimaryClip(ClipData.newPlainText("voz", text))
+        delay(150)
+        return f.performAction(AccessibilityNodeInfo.ACTION_PASTE)
     }
 
     private suspend fun scroll(forward: Boolean): Boolean {
